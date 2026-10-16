@@ -16,6 +16,22 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 A="$WORK/compose-only" B="$WORK/installer"
+# A stand-in for this machine's Tailscale, first on PATH for the whole run,
+# so no test can change the real one (its serve routes): on a tailnet, with
+# 443 already served; anything else it is asked is logged to serve.log.
+mkdir -p "$WORK/fakebin"
+# a stand-in for this machine's Tailscale: on a tailnet, 443 already served
+cat > "$WORK/fakebin/tailscale" <<EOF
+#!/bin/sh
+case "\$*" in
+  "ip -4") echo 100.64.0.9 ;;
+  "status --json") echo '{"Self":{"DNSName":"box.tail1234.ts.net."}}' ;;
+  "serve status --json") echo '{"TCP":{"443":{"HTTPS":true}}}' ;;
+  *) echo "\$*" >> "$WORK/fakebin/serve.log" ;;
+esac
+EOF
+chmod +x "$WORK/fakebin/tailscale"
+export PATH="$WORK/fakebin:$PATH"
 MCP_REF="$(sed -n 's|.*monica-mcp.git#\(v[0-9.]*\).*|\1|p' "$SRC/compose.yml" | head -1)"
 pass() { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; for d in "$A" "$B"; do [ -f "$d/compose.yml" ] && (cd "$d" && docker compose logs --tail 15 2>&1 | tail -30); done; exit 1; }
@@ -112,19 +128,7 @@ mcp http://127.0.0.1:17112/mcp "$token_b" monica_status '{}' | grep -q '"user": 
 pass "install --yes: account, token, MCP server"
 
 echo "== 4b. the address step: what's already on this machine"
-mkdir -p "$WORK/fakebin"
-# a stand-in for this machine's Tailscale: on a tailnet, 443 already served
-cat > "$WORK/fakebin/tailscale" <<EOF
-#!/bin/sh
-case "\$*" in
-  "ip -4") echo 100.64.0.9 ;;
-  "status --json") echo '{"Self":{"DNSName":"box.tail1234.ts.net."}}' ;;
-  "serve status --json") echo '{"TCP":{"443":{"HTTPS":true}}}' ;;
-  *) echo "\$*" >> "$WORK/fakebin/serve.log" ;;
-esac
-EOF
-chmod +x "$WORK/fakebin/tailscale"
-PATH="$WORK/fakebin:$PATH" ./monica-stack address --yes --https host-tailscale --tailscale-serve yes </dev/null >"$WORK/address.log" 2>&1 \
+./monica-stack address --yes --https host-tailscale --tailscale-serve yes </dev/null >"$WORK/address.log" 2>&1 \
   || { tail -20 "$WORK/address.log"; fail "address: this machine's Tailscale"; }
 grep -q '^APP_URL="https://box.tail1234.ts.net:10443"' .env && grep -q '^PUBLIC_MCP_URL="https://box.tail1234.ts.net:10443/mcp"' .env \
   || fail "tailscale serve on the first free port (443 taken), and APP_URL follows: $(grep -E 'APP_URL|PUBLIC_MCP' .env)"
@@ -133,20 +137,20 @@ grep -q -- '--https=10443 http://127.0.0.1:18181' "$WORK/fakebin/serve.log" && g
 for _ in $(seq 1 30); do curl -sf http://127.0.0.1:17112/health >/dev/null && break; sleep 2; done
 docker exec e2e-b-monica printenv APP_URL | grep -q 'https://box.tail1234.ts.net:10443' || fail "Monica restarted with the new APP_URL"
 pass "this machine's Tailscale: tailscale serve on a free port, Monica's APP_URL updated, no extra container"
-PATH="$WORK/fakebin:$PATH" ./monica-stack address --yes --https proxy --url https://monica.example.com </dev/null >"$WORK/address.log" 2>&1 \
+./monica-stack address --yes --https proxy --url https://monica.example.com </dev/null >"$WORK/address.log" 2>&1 \
   || { tail -20 "$WORK/address.log"; fail "address: an existing proxy"; }
 [ -s data/proxy-example.txt ] && grep -q '127.0.0.1:18181' data/proxy-example.txt && grep -q 'oauth-protected-resource' data/proxy-example.txt || fail "a proxy snippet, with the MCP's OAuth path"
 grep -q -- '--https=10443 off' "$WORK/fakebin/serve.log" || fail "the old tailscale serve route is removed"
 pass "an existing reverse proxy: a config snippet, and the old tailscale serve route removed"
 python3 -m http.server 80 --bind 127.0.0.1 >/dev/null 2>&1 & held=$!
 sleep 1
-out="$(PATH="$WORK/fakebin:$PATH" ./monica-stack address --yes --https caddy --domain monica.example.com </dev/null 2>&1)" && { kill $held; fail "the stack's Caddy is refused when 80/443 are taken"; }
+out="$(./monica-stack address --yes --https caddy --domain monica.example.com </dev/null 2>&1)" && { kill $held; fail "the stack's Caddy is refused when 80/443 are taken"; }
 kill $held
 grep -q 'ports 80/443 are in use' <<<"$out" || fail "it says why: $out"
 pass "ports 80/443 already taken: the stack's own Caddy is refused, with the alternative"
 
 echo "== 5. uninstall"
-PATH="$WORK/fakebin:$PATH" ./monica-stack uninstall --yes </dev/null >/dev/null
+./monica-stack uninstall --yes </dev/null >/dev/null
 [ -z "$(docker ps -aq --filter name=e2e-b-)" ] || fail "uninstall removed the containers"
 [ -d data/db ] || fail "uninstall --yes keeps the data"
 pass "uninstall (data kept)"
