@@ -7,7 +7,9 @@
 #   2. every monica-mcp tool against it (monica-mcp's own end-to-end test)
 #   3. the CLI: status, token rotation (the MCP keeps working), backup and
 #      restore (data added after the backup is gone again)
-#   4. the installer, non-interactively, in a second folder
+#   4. the installer, non-interactively, in a second folder; then the
+#      address step with what's already on a machine (a stand-in Tailscale,
+#      a busy port 80, an existing proxy)
 #   5. uninstall
 set -euo pipefail
 
@@ -109,8 +111,42 @@ token_b="$(sed -n 's/^MCP_BEARER_TOKEN="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' .env)"
 mcp http://127.0.0.1:17112/mcp "$token_b" monica_status '{}' | grep -q '"user": "Grace Hopper"' || fail "the installed MCP server answers"
 pass "install --yes: account, token, MCP server"
 
+echo "== 4b. the address step: what's already on this machine"
+mkdir -p "$WORK/fakebin"
+# a stand-in for this machine's Tailscale: on a tailnet, 443 already served
+cat > "$WORK/fakebin/tailscale" <<EOF
+#!/bin/sh
+case "\$*" in
+  "ip -4") echo 100.64.0.9 ;;
+  "status --json") echo '{"Self":{"DNSName":"box.tail1234.ts.net."}}' ;;
+  "serve status --json") echo '{"TCP":{"443":{"HTTPS":true}}}' ;;
+  *) echo "\$*" >> "$WORK/fakebin/serve.log" ;;
+esac
+EOF
+chmod +x "$WORK/fakebin/tailscale"
+PATH="$WORK/fakebin:$PATH" ./monica-stack address --yes --https host-tailscale --tailscale-serve yes </dev/null >"$WORK/address.log" 2>&1 \
+  || { tail -20 "$WORK/address.log"; fail "address: this machine's Tailscale"; }
+grep -q '^APP_URL="https://box.tail1234.ts.net:10443"' .env && grep -q '^PUBLIC_MCP_URL="https://box.tail1234.ts.net:10443/mcp"' .env \
+  || fail "tailscale serve on the first free port (443 taken), and APP_URL follows: $(grep -E 'APP_URL|PUBLIC_MCP' .env)"
+grep -q -- '--https=10443 http://127.0.0.1:18181' "$WORK/fakebin/serve.log" && grep -q -- '--set-path=/mcp http://127.0.0.1:17112/mcp' "$WORK/fakebin/serve.log" \
+  && grep -q -- '--set-path=/.well-known/oauth-protected-resource' "$WORK/fakebin/serve.log" || fail "tailscale serve routes: $(cat "$WORK/fakebin/serve.log")"
+for _ in $(seq 1 30); do curl -sf http://127.0.0.1:17112/health >/dev/null && break; sleep 2; done
+docker exec e2e-b-monica printenv APP_URL | grep -q 'https://box.tail1234.ts.net:10443' || fail "Monica restarted with the new APP_URL"
+pass "this machine's Tailscale: tailscale serve on a free port, Monica's APP_URL updated, no extra container"
+PATH="$WORK/fakebin:$PATH" ./monica-stack address --yes --https proxy --url https://monica.example.com </dev/null >"$WORK/address.log" 2>&1 \
+  || { tail -20 "$WORK/address.log"; fail "address: an existing proxy"; }
+[ -s data/proxy-example.txt ] && grep -q '127.0.0.1:18181' data/proxy-example.txt && grep -q 'oauth-protected-resource' data/proxy-example.txt || fail "a proxy snippet, with the MCP's OAuth path"
+grep -q -- '--https=10443 off' "$WORK/fakebin/serve.log" || fail "the old tailscale serve route is removed"
+pass "an existing reverse proxy: a config snippet, and the old tailscale serve route removed"
+python3 -m http.server 80 --bind 127.0.0.1 >/dev/null 2>&1 & held=$!
+sleep 1
+out="$(PATH="$WORK/fakebin:$PATH" ./monica-stack address --yes --https caddy --domain monica.example.com </dev/null 2>&1)" && { kill $held; fail "the stack's Caddy is refused when 80/443 are taken"; }
+kill $held
+grep -q 'ports 80/443 are in use' <<<"$out" || fail "it says why: $out"
+pass "ports 80/443 already taken: the stack's own Caddy is refused, with the alternative"
+
 echo "== 5. uninstall"
-./monica-stack uninstall --yes </dev/null >/dev/null
+PATH="$WORK/fakebin:$PATH" ./monica-stack uninstall --yes </dev/null >/dev/null
 [ -z "$(docker ps -aq --filter name=e2e-b-)" ] || fail "uninstall removed the containers"
 [ -d data/db ] || fail "uninstall --yes keeps the data"
 pass "uninstall (data kept)"

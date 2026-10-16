@@ -7,6 +7,7 @@
 | `monica-stack status` | Containers, the MCP server, and whether Monica accepts its API token (and when it expires) |
 | `monica-stack logs [service] [-f]` | Logs: `monica`, `cron`, `db`, `setup`, `mcp`, `caddy`, … |
 | `monica-stack restart [service]` | Restart one service, or everything |
+| `monica-stack address` | Change how it's reached (the installer's address step, then applied) |
 | `monica-stack endpoint [--show-token]` | The MCP server's address and bearer token |
 | `monica-stack token` | Replace the MCP server's API token (no restart needed) |
 | `monica-stack backup [file]` | Database, files and `.env` in one archive |

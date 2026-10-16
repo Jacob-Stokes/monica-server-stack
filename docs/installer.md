@@ -16,7 +16,7 @@ Requires Linux with Docker and Compose 2.24 or newer, `openssl` and `curl`, run 
 
 1. **The account**: email (the login), name, and password. A blank password generates one, shown once at the end.
 2. **Timezone and currency**, guessed from the server, for the account's settings.
-3. **The address**: this machine only, a domain with HTTPS (Caddy), Tailscale, a Cloudflare Tunnel, or an existing reverse proxy. See [HTTPS](https.md).
+3. **The address**. It first looks at what the machine already has (something on ports 80/443, Tailscale, cloudflared) and suggests using that rather than running a second one. See [HTTPS](https.md).
 4. **Email**, optional: an SMTP server for reminders. Without it, reminders are only logged.
 
 It then writes `.env` (secrets generated), downloads the images, builds the MCP server, runs `docker compose up -d`, and waits for the [setup container](how-it-works.md#the-setup-container) to create the account and the API token. The password is cleared from `.env` once the account exists.
@@ -41,7 +41,8 @@ export MONICA_PW='a-long-password'
 | `--email`, `--name` | The account |
 | `--password-env VAR` | The account's password, from an environment variable (never on the command line) |
 | `--tz`, `--currency` | The account's timezone and currency |
-| `--https none\|caddy\|tailscale\|cloudflare\|proxy` | The address |
+| `--https none\|caddy\|tailscale\|cloudflare` | The address, run by the stack |
+| `--https host-tailscale\|host-cloudflare\|proxy` | The address, through what's already on the machine (`--tailscale-serve yes\|no` for host-tailscale) |
 | `--domain`, `--acme-email` | Caddy, and the Cloudflare Tunnel's hostname |
 | `--url` | The public URL, behind an existing reverse proxy |
 | `--ts-hostname` | The machine name on the tailnet |
