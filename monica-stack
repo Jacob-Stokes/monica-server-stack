@@ -325,6 +325,7 @@ Usage: monica-stack [--dir PATH] <command> [options]
   link [NAME]         put this command on PATH (/usr/local/bin)
 
 Without questions (for scripts): install --yes with --email, --name,
+--prefix PREFIX|none,
 --password-env VAR, --tz, --currency, --https none|caddy|tailscale|cloudflare
 (run by the stack) or host-tailscale|host-cloudflare|proxy (already on this
 machine), --domain, --url, --acme-email, --tailscale-serve yes|no; secrets
@@ -359,8 +360,36 @@ load_env() {
       export "$k=$v"
     done < .env
   fi
-  P="${INSTANCE_PREFIX:-}"
+  # unset: the default; set but empty: no prefix
+  P="${INSTANCE_PREFIX-mss-}"
 }
+
+# choose_prefix — the container-name prefix, asked on a first install only:
+# names carry it from then on, so it can't change afterwards.
+choose_prefix() {
+  local cur="${INSTANCE_PREFIX-mss-}" a
+  info "Container names start with a prefix (${cur:-none}monica), so they don't"
+  info "collide with anything else here. It can't be changed after install."
+  while :; do
+    ask "Name prefix [${cur:-none}] (Enter keeps it, none for no prefix): " a prefix
+    case "$a" in
+      "") a="$cur" ;;
+      none|-) a="" ;;
+    esac
+    [ -z "$a" ] || [[ "$a" == *- ]] || a="$a-"
+    [ -z "$a" ] || [[ "$a" =~ ^[a-z0-9][a-z0-9-]*$ ]] && break
+    [ -z "$NONINTERACTIVE" ] && [ -z "${PRESET[prefix]+set}" ] \
+      || die "--prefix takes lowercase letters, digits and - (or none)"
+    warn "Use lowercase letters, digits and - only"
+  done
+  set_env .env INSTANCE_PREFIX "$a" force
+  export INSTANCE_PREFIX="$a"
+  P="$a"
+  ok "Container prefix: ${a:-none}"
+}
+
+# the command's name: the default prefix keeps the plain one
+link_name() { if [ -n "$P" ] && [ "$P" != mss- ]; then echo "monica-stack-${P%-}"; else echo monica-stack; fi; }
 
 # set_env FILE KEY VALUE [force] — replaces KEY= in FILE, only if currently
 # empty unless "force"; values are quoted, since the file gets sourced
@@ -647,7 +676,11 @@ cmd_install() {
   say "Configuration"
   if [ ! -f .env ]; then cp .env.example .env; ok "Created .env"; else ok "Using the existing .env"; fi
   chmod 600 .env
+  # An install from before the mss- default has no INSTANCE_PREFIX line and
+  # runs with bare names; write that down so it keeps them.
+  [ -d data/db/monica ] && ! grep -q '^INSTANCE_PREFIX=' .env && echo 'INSTANCE_PREFIX=""' >> .env
   load_env
+  if [ -d data/db/monica ]; then info "Container prefix: ${P:-none} ${C_DIM}(from .env)${C_0}"; else choose_prefix; fi
   [ -n "${APP_KEY:-}" ] || { set_env .env APP_KEY "base64:$(openssl rand -base64 32)"; ok "Generated the app key"; }
   [ -n "${DB_PASSWORD:-}" ] || { set_env .env DB_PASSWORD "$(openssl rand -hex 24)"; ok "Generated the database password"; }
   [ -n "${MCP_BEARER_TOKEN:-}" ] || { set_env .env MCP_BEARER_TOKEN "$(openssl rand -hex 32)"; ok "Generated the MCP bearer token"; }
@@ -726,14 +759,14 @@ tailscale_url() {
 }
 
 offer_link() {
-  local name ans; name="monica-stack${P:+-${P%-}}"
+  local name ans; name="$(link_name)"
   [ "$(readlink -f "/usr/local/bin/$name" 2>/dev/null)" = "$ROOT/monica-stack" ] && return 0
   echo; ask "Add a '$name' command (/usr/local/bin) to manage this install? [Y/n] " ans
   case "$ans" in [nN]*) ;; *) cmd_link "$name" && ME="$name" ;; esac
 }
 
 cmd_link() {
-  local name="${1:-monica-stack${P:+-${P%-}}}"
+  local name="${1:-$(link_name)}"
   ln -sfn "$ROOT/monica-stack" "/usr/local/bin/$name" 2>/dev/null && ok "Added the '$name' command" || warn "couldn't write /usr/local/bin/$name (not root?)"
 }
 
@@ -915,7 +948,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) NONINTERACTIVE=1; PRESET[confirm]=y ;;
     --show-token) PRESET[show-token]=1 ;;
     --tail) PRESET[tail]="${2:?}"; shift ;;
-    --email|--name|--tz|--currency|--https|--domain|--url|--acme-email|--ts-hostname|--tailscale-serve)
+    --email|--name|--prefix|--tz|--currency|--https|--domain|--url|--acme-email|--ts-hostname|--tailscale-serve)
       k="${1#--}"; PRESET[$k]="${2:?$1 needs a value}"; shift ;;
     --password-env) PRESET_PASSWORD="${!2:?$2 is empty}"; shift ;;
     --mail) PRESET[mail]="${2:?}"; shift ;;

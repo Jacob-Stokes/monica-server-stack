@@ -4,7 +4,7 @@
 # token on the first run, and does nothing (or renews the token) after.
 # All data is in ./data. See README.md.
 
-name: ${INSTANCE_PREFIX:-}monica
+name: ${INSTANCE_PREFIX-mss-}monica
 
 x-monica-env: &monica-env
   APP_ENV: production
@@ -30,7 +30,7 @@ x-monica-env: &monica-env
 services:
   monica:
     image: monica:4.1.2-apache
-    container_name: ${INSTANCE_PREFIX:-}monica
+    container_name: ${INSTANCE_PREFIX-mss-}monica
     restart: unless-stopped
     environment: *monica-env
     # any other Monica setting (see Monica's .env.example), optional
@@ -54,7 +54,7 @@ services:
   # Monica's scheduler: sends reminders by email and runs periodic jobs
   monica-cron:
     image: monica:4.1.2-apache
-    container_name: ${INSTANCE_PREFIX:-}monica-cron
+    container_name: ${INSTANCE_PREFIX-mss-}monica-cron
     restart: unless-stopped
     command: cron.sh
     environment: *monica-env
@@ -69,7 +69,7 @@ services:
 
   monica-db:
     image: mariadb:11.4
-    container_name: ${INSTANCE_PREFIX:-}monica-db
+    container_name: ${INSTANCE_PREFIX-mss-}monica-db
     restart: unless-stopped
     environment:
       MARIADB_DATABASE: monica
@@ -89,7 +89,7 @@ services:
   # data/mcp/token if there's no valid one; renews it when it nears expiry.
   monica-setup:
     image: monica:4.1.2-apache
-    container_name: ${INSTANCE_PREFIX:-}monica-setup
+    container_name: ${INSTANCE_PREFIX-mss-}monica-setup
     restart: "no"
     entrypoint: ["php", "/setup/setup.php"]
     working_dir: /var/www/html
@@ -113,8 +113,8 @@ services:
   # tag: Streamable HTTP at /mcp, bearer token (MCP_BEARER_TOKEN) or OAuth.
   monica-mcp:
     build: https://github.com/Jacob-Stokes/monica-mcp.git#v2.1.1
-    image: ${INSTANCE_PREFIX:-}monica-mcp:2.1.1
-    container_name: ${INSTANCE_PREFIX:-}monica-mcp
+    image: ${INSTANCE_PREFIX-mss-}monica-mcp:2.1.1
+    container_name: ${INSTANCE_PREFIX-mss-}monica-mcp
     restart: unless-stopped
     environment:
       MCP_TRANSPORT: http
@@ -139,7 +139,7 @@ services:
   # A domain pointing at this server, with certificates from Let's Encrypt
   caddy:
     image: caddy:2.10
-    container_name: ${INSTANCE_PREFIX:-}monica-caddy
+    container_name: ${INSTANCE_PREFIX-mss-}monica-caddy
     profiles: [caddy]
     restart: unless-stopped
     environment:
@@ -158,7 +158,7 @@ services:
   # Private to a tailnet: https://<TS_HOSTNAME>.<tailnet>.ts.net
   tailscale:
     image: tailscale/tailscale:v1.88
-    container_name: ${INSTANCE_PREFIX:-}monica-tailscale
+    container_name: ${INSTANCE_PREFIX-mss-}monica-tailscale
     profiles: [tailscale]
     restart: unless-stopped
     hostname: ${TS_HOSTNAME:-monica}
@@ -179,7 +179,7 @@ services:
   # <domain> → http://monica:80 and <domain>/mcp → http://monica-mcp:8080
   cloudflared:
     image: cloudflare/cloudflared:2025.9.1
-    container_name: ${INSTANCE_PREFIX:-}monica-cloudflared
+    container_name: ${INSTANCE_PREFIX-mss-}monica-cloudflared
     profiles: [cloudflare]
     restart: unless-stopped
     command: tunnel --no-autoupdate run

@@ -39,6 +39,7 @@ export MONICA_PW='a-long-password'
 | Option | For |
 |---|---|
 | `--email`, `--name` | The account |
+| `--prefix PREFIX\|none` | The container-name prefix (first install only; default `mss-`) |
 | `--password-env VAR` | The account's password, from an environment variable (never on the command line) |
 | `--tz`, `--currency` | The account's timezone and currency |
 | `--https none\|caddy\|tailscale\|cloudflare` | The address, run by the stack |
@@ -49,14 +50,18 @@ export MONICA_PW='a-long-password'
 
 Secrets for HTTPS come from the environment: `TS_AUTHKEY` for Tailscale, `CF_TUNNEL_TOKEN` for a Cloudflare Tunnel.
 
+## Container names
+
+Every container name starts with a prefix, `mss-` by default (`mss-monica`, `mss-monica-db`, `mss-monica-mcp`), so the stack's names don't collide with anything else on the machine. A first install asks for it: Enter keeps `mss-`, another value replaces it, and `none` drops it for the bare names. Scripted installs take `--prefix`. The prefix is saved as `INSTANCE_PREFIX` in `.env` and can't be changed after install. Installs from before the default keep their bare names.
+
 ## Running a second copy
 
-Set `INSTANCE_PREFIX` (e.g. `test-`) and different `MONICA_BIND` and `MCP_BIND` in its `.env` before installing:
+Give it different `MONICA_BIND` and `MCP_BIND` in its `.env` before installing, and its own prefix when the installer asks (e.g. `mss2-`):
 
 ```bash
 cp .env.example .env
-sed -i 's/^INSTANCE_PREFIX=.*/INSTANCE_PREFIX=test-/; s/^MONICA_BIND=.*/MONICA_BIND=127.0.0.1:8180/; s/^MCP_BIND=.*/MCP_BIND=127.0.0.1:7111/' .env
+sed -i 's/^MONICA_BIND=.*/MONICA_BIND=127.0.0.1:8180/; s/^MCP_BIND=.*/MCP_BIND=127.0.0.1:7111/' .env
 ./install.sh
 ```
 
-Its containers get the prefix, and its command is `monica-stack-test`.
+Its containers get the prefix, and its command is `monica-stack-mss2`.
