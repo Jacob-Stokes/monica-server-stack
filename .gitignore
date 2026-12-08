@@ -4,3 +4,5 @@ backups/
 monica.env
 docker-compose.override.yml
 compose.override.yml
+# The uncut installer recording can show the generated login password.
+/assets/installer.gif

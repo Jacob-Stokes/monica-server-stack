@@ -8,9 +8,9 @@ cd monica-server-stack
 
 Requires Linux with Docker and Compose 2.24 or newer, `openssl` and `curl`, run as a user that can use Docker. Putting the `monica-stack` command on the PATH needs root.
 
-![The installer, sped up](https://raw.githubusercontent.com/Jacob-Stokes/monica-server-stack/main/assets/installer.gif)
+![Monica installer preview](https://raw.githubusercontent.com/Jacob-Stokes/monica-server-stack/main/assets/installer-preview.gif)
 
-*A full install, sped up.*
+Keep the final credentials screen out of recordings. It shows the generated account password when one was requested.
 
 ## What it asks
 

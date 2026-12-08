@@ -4,7 +4,7 @@ Self-hosted [Monica](https://www.monicahq.com) 4 with an MCP server, in one Dock
 
 Monica is a personal CRM: contacts, notes, activities, reminders, gifts, debts and a journal. This stack runs it on a server together with [monica-mcp](https://github.com/Jacob-Stokes/monica-mcp), so any MCP client can read and update it over HTTP.
 
-![The installer, sped up](https://raw.githubusercontent.com/Jacob-Stokes/monica-server-stack/main/assets/installer.gif)
+![Configuring an example Monica account](https://raw.githubusercontent.com/Jacob-Stokes/monica-server-stack/main/assets/installer-preview.gif)
 
 ## What runs
 

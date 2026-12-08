@@ -20,7 +20,7 @@
 [Monica](https://www.monicahq.com) is a personal CRM: contacts, notes, activities, reminders, gifts, debts and a journal. This stack runs Monica 4 on a server together with an MCP server, so any MCP client can read and update it over HTTP.
 
 <p align="center">
-  <img src="assets/installer.gif" alt="monica-stack installing Monica and its MCP server, sped up" width="720">
+  <img src="assets/installer-preview.gif" alt="Monica installer configuring an example account and starting a local install" width="720">
 </p>
 
 ## Features
